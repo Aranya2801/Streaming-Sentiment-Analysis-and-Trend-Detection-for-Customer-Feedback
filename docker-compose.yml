@@ -1,0 +1,459 @@
+# ============================================================
+# SentientStream Docker Compose — Full Stack
+# Production-grade service orchestration
+# ============================================================
+
+version: "3.9"
+
+x-common-env: &common-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ${POSTGRES_USER:-sentient}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentient_secret}
+  POSTGRES_DB: sentientstream
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  MONGODB_HOST: mongodb
+  MONGODB_PORT: 27017
+  MONGODB_USER: ${MONGODB_USER:-sentient}
+  MONGODB_PASSWORD: ${MONGODB_PASSWORD:-sentient_secret}
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  CHROMA_HOST: chromadb
+  CHROMA_PORT: 8000
+  QDRANT_HOST: qdrant
+  QDRANT_PORT: 6333
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  OLLAMA_BASE_URL: http://ollama:11434
+
+services:
+  # ── Infrastructure ──────────────────────────────────────────
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: ss-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sentient}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentient_secret}
+      POSTGRES_DB: sentientstream
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deployment/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentient -d sentientstream"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentient-net
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: ss-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - sentient-net
+
+  mongodb:
+    image: mongo:7.0
+    container_name: ss-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_USER:-sentient}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:-sentient_secret}
+      MONGO_INITDB_DATABASE: sentientstream
+    volumes:
+      - mongodb_data:/data/db
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - sentient-net
+
+  # ── Kafka Stack ─────────────────────────────────────────────
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: ss-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_logs:/var/lib/zookeeper/log
+    networks:
+      - sentient-net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: ss-kafka
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_MESSAGE_MAX_BYTES: 10485760
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_COMPRESSION_TYPE: snappy
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:29092"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - sentient-net
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: ss-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_CLUSTERS_0_NAME: sentientstream
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    ports:
+      - "8080:8080"
+    networks:
+      - sentient-net
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.6.0
+    container_name: ss-schema-registry
+    depends_on:
+      - kafka
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8081:8081"
+    networks:
+      - sentient-net
+
+  # ── Vector Databases ────────────────────────────────────────
+
+  chromadb:
+    image: chromadb/chroma:0.5.0
+    container_name: ss-chromadb
+    restart: unless-stopped
+    volumes:
+      - chroma_data:/chroma/chroma
+    ports:
+      - "8000:8000"
+    environment:
+      CHROMA_SERVER_AUTH_CREDENTIALS_PROVIDER: token
+      ANONYMIZED_TELEMETRY: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - sentient-net
+
+  qdrant:
+    image: qdrant/qdrant:v1.9.1
+    container_name: ss-qdrant
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    networks:
+      - sentient-net
+
+  # ── Application Services ────────────────────────────────────
+
+  backend:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.backend
+      target: production
+    container_name: ss-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+    volumes:
+      - model_cache:/app/model_cache
+      - ./ml/registry:/app/ml/registry
+    ports:
+      - "8888:8888"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - sentient-net
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.backend
+      target: production
+    container_name: ss-celery-worker
+    restart: unless-stopped
+    command: celery -A backend.workers.celery_app worker --loglevel=info --concurrency=4 -Q sentiment,emotion,topics,default
+    depends_on:
+      - redis
+      - postgres
+    environment:
+      <<: *common-env
+    volumes:
+      - model_cache:/app/model_cache
+    networks:
+      - sentient-net
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.backend
+      target: production
+    container_name: ss-celery-beat
+    restart: unless-stopped
+    command: celery -A backend.workers.celery_app beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    depends_on:
+      - redis
+    environment:
+      <<: *common-env
+    networks:
+      - sentient-net
+
+  flower:
+    image: mher/flower:2.0
+    container_name: ss-flower
+    restart: unless-stopped
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/2
+      FLOWER_PORT: 5555
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+    networks:
+      - sentient-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../deployment/docker/Dockerfile.frontend
+    container_name: ss-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8888
+      VITE_WS_URL: ws://localhost:8888
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - sentient-net
+
+  # ── MLOps ───────────────────────────────────────────────────
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.13.0
+    container_name: ss-mlflow
+    restart: unless-stopped
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri postgresql://sentient:sentient_secret@postgres/mlflow
+      --default-artifact-root s3://sentientstream-mlflow/
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-minio}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-minio123}
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+    ports:
+      - "5000:5000"
+    depends_on:
+      - postgres
+    networks:
+      - sentient-net
+
+  minio:
+    image: minio/minio:RELEASE.2024-05-01T01-11-10Z
+    container_name: ss-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio123}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - sentient-net
+
+  # ── Local LLM ───────────────────────────────────────────────
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ss-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - sentient-net
+
+  # ── Monitoring ──────────────────────────────────────────────
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: ss-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - sentient-net
+
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: ss-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-sentient123}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3001
+      GF_INSTALL_PLUGINS: grafana-clock-panel,grafana-worldmap-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - sentient-net
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.0
+    container_name: ss-node-exporter
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - sentient-net
+
+  # ── Airflow ─────────────────────────────────────────────────
+
+  airflow-webserver:
+    image: apache/airflow:2.9.1-python3.11
+    container_name: ss-airflow-webserver
+    restart: unless-stopped
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://sentient:sentient_secret@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://sentient:sentient_secret@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/3
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/plugins:/opt/airflow/plugins
+      - airflow_logs:/opt/airflow/logs
+    ports:
+      - "8082:8080"
+    command: webserver
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - sentient-net
+
+# ── Volumes ────────────────────────────────────────────────────
+
+volumes:
+  postgres_data:
+  redis_data:
+  mongodb_data:
+  kafka_data:
+  zookeeper_data:
+  zookeeper_logs:
+  chroma_data:
+  qdrant_data:
+  model_cache:
+  prometheus_data:
+  grafana_data:
+  minio_data:
+  ollama_data:
+  airflow_logs:
+
+networks:
+  sentient-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.0.0/16
