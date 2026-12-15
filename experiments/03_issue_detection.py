@@ -49,6 +49,29 @@ per_issue_J = {src: {data.REASONS[k]: float((v[gold == k] == k).mean() - (v[gold
                for src, v in labels.items() if src != "gold"}
 print(pd.DataFrame(per_issue_J).round(2))
 
+# "hybrid": for each issue, use whichever source had the higher J on a split
+# *inside* the fit half (classifier trained on the first 70%, both judged on the
+# last 30%). Nothing from the evaluation half is used to make the choice.
+fa, fb = data.time_split(fit, 0.7)
+clf_a = issues.train_classifier(fa["clean"].tolist(), fa["r"].to_numpy())
+gb = fb["r"].to_numpy()
+inner = {"classifier": clf_a.predict(fb["clean"].tolist()),
+         "keywords": issues.rule_issues(fb["text"].tolist())}
+
+
+def youden(pred, g, k):
+    return float((pred[g == k] == k).mean() - (pred[g != k] == k).mean())
+
+
+pick = {k: max(inner, key=lambda s_: youden(inner[s_], gb, k)) for k in range(K)}
+print("hybrid picks:", {data.REASONS[k]: v for k, v in pick.items()})
+
+# one 0/1 indicator column per issue; the hybrid mixes columns from two sources,
+# so a tweet can be flagged for more than one issue
+ind = {s_: np.eye(K, dtype=bool)[v] for s_, v in labels.items()}
+ind["hybrid"] = np.stack([ind[pick[k]][:, k] for k in range(K)], axis=1)
+per_issue_J["hybrid"] = {data.REASONS[k]: per_issue_J[pick[k]][data.REASONS[k]] for k in range(K)}
+
 share = np.bincount(gold, minlength=K) / len(gold)
 pools = [np.flatnonzero(gold == k) for k in range(K)]
 
@@ -76,16 +99,16 @@ def draw(probs_before, probs_after, n, T, rng):
 
 
 rows = []
-for src, lab in labels.items():
+for src, lab in ind.items():
     # baselines and thresholds come from the natural mix, observed through this source
-    p0 = np.array([(lab == k).mean() for k in range(K)])
+    p0 = np.array([lab[:, k].mean() for k in range(K)])
     p0 = np.clip(p0, 1e-3, None)
 
     hs = []
     for k in range(K):
         def sample_k(rng, n, L, k=k, lab=lab):
             # natural mix == uniform draw from the pool of negative tweets
-            return (lab[rng.integers(0, len(lab), size=(n, L))] == k).astype(float)
+            return lab[rng.integers(0, len(lab), size=(n, L)), k].astype(float)
         hs.append(D.calibrate_long(lambda n, k=k: D.CUSUM(p0[k], ratio=2.0, n=n), sample_k,
                                    n=N, total=BURN + 3 * ARL0, arl0=ARL0, burn_in=BURN))
     hs = np.array(hs)
@@ -95,10 +118,9 @@ for src, lab in labels.items():
         for fi, factor in enumerate(FACTORS):
             rng = np.random.default_rng(1000 * target + fi)
             idx = draw(share, mix(target, factor), N, TAU + HORIZON, rng)
-            L = lab[idx]
             first = np.full((N, K), TAU + HORIZON)
             for k in range(K):
-                S = D.CUSUM(p0[k], ratio=2.0, n=N).path((L == k).astype(float))
+                S = D.CUSUM(p0[k], ratio=2.0, n=N).path(lab[idx, k].astype(float))
                 first[:, k] = D.first_passage(S, hs[k], burn_in=BURN)
             any_first = first.min(1)
             clean = any_first >= TAU  # no alarm of any kind before the change
@@ -114,7 +136,9 @@ for src, lab in labels.items():
 
 res = pd.DataFrame(rows)
 res.to_csv(TAB / "issue_detection.csv", index=False)
-dump({"label_quality": quality, "per_issue_J": per_issue_J, "base_share": dict(zip(data.REASONS, share.round(4))),
+dump({"label_quality": quality, "per_issue_J": per_issue_J,
+      "hybrid_pick": {data.REASONS[k]: v for k, v in pick.items()},
+      "base_share": dict(zip(data.REASONS, share.round(4))),
       "system_arl0": SYSTEM_ARL0}, "issue_detection")
 
 agg = res.groupby(["source", "factor"])[["detect_rate", "median_delay", "wrong_issue_first",
@@ -129,10 +153,10 @@ print(f2)
 
 fig, ax = plt.subplots(figsize=(8, 3.8))
 x = np.arange(len(f2))
-w = 0.27
+w = 0.21
 for i, (src, c) in enumerate([("gold", "#000000"), ("classifier", "#1f77b4"),
-                              ("keywords", "#ff7f0e")]):
-    ax.bar(x + (i - 1) * w, f2[src], w, label=src, color=c)
+                              ("keywords", "#ff7f0e"), ("hybrid", "#2ca02c")]):
+    ax.bar(x + (i - 1.5) * w, f2[src], w, label=src, color=c)
 ax.set_xticks(x)
 ax.set_xticklabels([s.replace(" ", "\n", 1) for s in f2.index], fontsize=7.5)
 ax.set_ylabel("median delay (complaints)\n2,000 = missed")
