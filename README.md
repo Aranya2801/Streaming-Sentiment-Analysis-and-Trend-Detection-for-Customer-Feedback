@@ -1,5 +1,7 @@
 # Streaming sentiment analysis and trend detection for customer feedback
 
+[![tests](https://github.com/Aranya2801/Streaming-Sentiment-Analysis-and-Trend-Detection-for-Customer-Feedback/actions/workflows/tests.yml/badge.svg)](https://github.com/Aranya2801/Streaming-Sentiment-Analysis-and-Trend-Detection-for-Customer-Feedback/actions/workflows/tests.yml)
+
 When complaints start piling up about a product, an airline or an app, someone
 usually notices late, by scrolling a dashboard and thinking "that looks worse than
 yesterday". This project is about catching that moment automatically and saying
@@ -206,6 +208,7 @@ keyword rules I wrote after reading about 200 tweets from the first half only
 | gold | 89% | 99% | 250 | 4% |
 | classifier | 39% | 69% | 1105 | 13% |
 | keywords | 37% | 69% | 1078 | 17% |
+| hybrid (source picked per issue by J) | 41% | 69% | 1088 | 13% |
 
 ![issue delay](results/figures/issue_delay.png)
 
@@ -215,7 +218,15 @@ late, cancelled, lost luggage). Rare ones like "longlines" and "Damaged Luggage"
 missed by both sources. The classifier and the rules tie on average but win on
 different issues, and per-issue J again predicts which one is faster: the rules win
 on Lost Luggage (J 0.66 vs 0.39), the classifier on Customer Service (0.48 vs 0.28).
-Picking the source per issue by J is the obvious next step.
+
+So I tried the obvious next step. The "hybrid" source picks, for each issue, whichever
+of the two had the higher J on a split inside the training half, and runs that
+issue's CUSUM on it. On the four big issues it gets the best of both: average median
+delay 255 complaints, against 308 for the classifier alone and 513 for the rules.
+Over all nine issues the gain is small (1088 vs 1105 and 1078), because for the
+mid-sized issues the training split is too small to choose reliably. For example, it
+picked the classifier for "Bad Flight", where the rules turned out faster on the
+evaluation half.
 
 ## Case study: the real week
 
@@ -295,8 +306,8 @@ tests/           pytest, ~15 s
 
 ## Next
 
-- Pick the label source per issue by held-out J (classifier for some issues, rules
-  for others).
+- Choose the per-issue source with more data behind the choice (cross-validated J
+  instead of one split), or combine the two sources' votes instead of picking one.
 - Detect relative to other groups (airline vs all airlines), which would have caught
   American.
 - Handle correlated bursts: dedupe near-duplicates and down-weight repeat authors
