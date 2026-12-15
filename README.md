@@ -1,586 +1,319 @@
-<div align="center">
-
-<img src="banner.svg" alt="SentientStream Banner" width="100%" />
-
-# SentientStream
-
-### Real-Time AI Streaming Sentiment Analysis & Trend Detection for Customer Feedback
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688.svg?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![React 18](https://img.shields.io/badge/React-18-61DAFB.svg?logo=react)](https://react.dev/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.3-EE4C2C.svg?logo=pytorch)](https://pytorch.org/)
-[![Kafka](https://img.shields.io/badge/Apache%20Kafka-streaming-231F20.svg?logo=apachekafka)](https://kafka.apache.org/)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/sentientstream/sentientstream/ci.yml?branch=main)](.github/workflows/ci.yml)
-[![Test Coverage](https://img.shields.io/badge/coverage-95%25-brightgreen.svg)](#-testing)
-[![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
-
-**[Live Demo](#-quick-start)** · **[Documentation](docs/)** · **[API Reference](docs/api/)** · **[Architecture](#-architecture)** · **[Roadmap](#-roadmap)**
-
-</div>
-
----
-
-## What is SentientStream?
-
-SentientStream is a production-grade, research-informed platform that ingests customer feedback from Twitter/X, Reddit, YouTube, support tickets, product reviews, and CSV uploads — and turns it into real-time sentiment intelligence, emotion analytics, topic discovery, statistical trend detection, and LLM-powered business insights, all surfaced through a live executive dashboard.
-
-It was built to answer one question continuously: **"What are our customers feeling right now, and why?"**
-
-Rather than a toy sentiment classifier, SentientStream implements a full streaming ML system: Kafka-based event ingestion, an ensemble of transformer models with calibrated uncertainty estimation, BERTopic-based topic discovery with online learning, multi-algorithm anomaly detection (Z-score, Isolation Forest, Prophet, change-point detection), a RAG-powered AI copilot, and an MLOps stack (MLflow, DVC, Prometheus/Grafana) for managing it all in production.
-
-<br/>
-
-## Table of Contents
-
-- [Key Features](#-key-features)
-- [Architecture](#-architecture)
-- [Tech Stack](#-tech-stack)
-- [Quick Start](#-quick-start)
-- [Project Structure](#-project-structure)
-- [Datasets](#-datasets)
-- [API Reference](#-api-reference)
-- [Dashboard Walkthrough](#-dashboard-walkthrough)
-- [Explainable AI](#-explainable-ai)
-- [MLOps & Monitoring](#-mlops--monitoring)
-- [Deployment](#-deployment)
-- [Security](#-security)
-- [Testing](#-testing)
-- [Daily Usage Guide](#-daily-usage-guide)
-- [Roadmap](#-roadmap)
-- [Research Extensions](#-future-research-extensions)
-- [Contributing](#-contributing)
-- [License](#-license)
-
-<br/>
-
-## Key Features
-
-### Real-Time Streaming Pipeline
-Multi-source ingestion (Twitter/X, Reddit, YouTube, support tickets, CSV, product reviews, direct API) through an event-driven Apache Kafka architecture with producer/consumer separation, dead-letter queues, exactly-once semantics, and automatic topic provisioning.
-
-### Multi-Level Sentiment Analysis
-An ensemble of `cardiffnlp/twitter-roberta-base-sentiment-latest` and DeBERTa-v3 ABSA, with **temperature-calibrated confidence scores**, **SHAP token-level explanations**, and **Monte Carlo Dropout uncertainty quantification** (epistemic + aleatoric) — not just a label and a score.
-
-### Emotion Detection
-GoEmotions-trained RoBERTa mapped from 28 fine-grained emotions to Ekman's 7 basic emotions, enriched with **Russell's circumplex model** (valence/arousal coordinates) and automatic business-insight generation per emotion.
-
-### Dynamic Topic Discovery
-BERTopic with BGE-large embeddings, UMAP dimensionality reduction, and HDBSCAN clustering — supporting **online/incremental learning** so topics evolve as new feedback streams in, plus automatic emerging-topic detection via growth-rate monitoring.
-
-### Statistical Trend Detection Engine
-A genuinely multi-algorithm anomaly detection system: rolling Z-score detection, Isolation Forest for multivariate anomalies, `ruptures`-based change-point detection, and Facebook Prophet for sentiment forecasting with confidence intervals — feeding a cooldown-aware alert generator.
-
-### AI Copilot (RAG)
-A LangChain + LlamaIndex powered business intelligence assistant backed by ChromaDB/Qdrant vector search, multi-query retrieval, and a provider-agnostic LLM router (OpenAI, Anthropic, Google, Groq, or fully local via Ollama). Ask it things like *"Why are customers unhappy this week?"* and get a sourced, structured answer.
-
-### Executive Dashboard
-A dark-themed React 18 + TypeScript + Tailwind dashboard with six pages (Overview, Trends, Topics, Feedback Explorer, AI Insights, Alerts), live WebSocket updates, Recharts visualizations, and a streaming chat interface for the copilot.
-
-### Explainable AI
-SHAP value attributions for every sentiment prediction, attention-weight surfacing, and feature importance — because "the model said negative" isn't good enough for a production business tool.
-
-### MLOps-Native
-MLflow experiment tracking and model registry, DVC for dataset/model versioning, Dockerized everything, GitHub Actions CI/CD with backend/frontend/ML test stages, and Prometheus + Grafana observability out of the box.
-
-<br/>
-
-## Architecture
-
-<details open>
-<summary><strong>System Architecture Diagram</strong></summary>
-
-```mermaid
-graph TB
-    subgraph Sources["Data Sources"]
-        T[Twitter/X Stream]
-        R[Reddit Stream]
-        Y[YouTube Comments]
-        CSV[CSV Upload]
-        API[Direct API]
-        REV[Product Reviews]
-    end
-
-    subgraph Ingestion["Ingestion Layer"]
-        K[Apache Kafka]
-    end
-
-    subgraph Processing["ML Processing Pipeline"]
-        SENT[Sentiment Analysis<br/>RoBERTa + DeBERTa Ensemble]
-        EMO[Emotion Detection<br/>GoEmotions RoBERTa]
-        TOPIC[Topic Modeling<br/>BERTopic + UMAP + HDBSCAN]
-        TREND[Trend Detection<br/>Z-Score + Isolation Forest + Prophet]
-    end
-
-    subgraph Storage["Storage Layer"]
-        PG[(PostgreSQL)]
-        MONGO[(MongoDB)]
-        REDIS[(Redis)]
-        VEC[(ChromaDB / Qdrant)]
-    end
-
-    subgraph Intelligence["AI Copilot"]
-        RAG[RAG Pipeline]
-        LLM[LLM Router]
-    end
-
-    subgraph API_Layer["API Layer"]
-        FASTAPI[FastAPI REST + WebSocket]
-    end
-
-    subgraph Frontend["Executive Dashboard"]
-        UI[React + TypeScript]
-    end
-
-    T --> K
-    R --> K
-    Y --> K
-    CSV --> K
-    API --> K
-    REV --> K
-    K --> SENT
-    K --> EMO
-    K --> TOPIC
-    SENT --> TREND
-    EMO --> TREND
-    SENT --> PG
-    TOPIC --> MONGO
-    PG --> VEC
-    VEC --> RAG
-    RAG --> LLM
-    LLM --> FASTAPI
-    PG --> FASTAPI
-    TREND --> FASTAPI
-    FASTAPI --> UI
-```
-
-Full diagram source: [`assets/diagrams/architecture.mmd`](assets/diagrams/architecture.mmd)
-</details>
-
-<details>
-<summary><strong>Streaming Data Flow (Sequence Diagram)</strong></summary>
-
-```mermaid
-sequenceDiagram
-    participant Source as Data Source
-    participant Kafka as Kafka Topic
-    participant ML as ML Processor
-    participant Trend as Trend Engine
-    participant DB as PostgreSQL/Mongo
-    participant WS as WebSocket
-    participant UI as Dashboard
-
-    Source->>Kafka: Raw feedback message
-    Kafka->>ML: Consume raw-feedback
-    par Parallel ML Processing
-        ML->>ML: Sentiment Analysis (RoBERTa)
-        ML->>ML: Emotion Detection (GoEmotions)
-        ML->>ML: Topic Assignment (BERTopic)
-    end
-    ML->>Trend: Record sentiment/emotion/keywords
-    Trend->>Trend: Z-score + Isolation Forest check
-    ML->>Kafka: Publish to sentiment-results
-    ML->>DB: Persist enriched record
-    Trend->>Kafka: Publish trend-alerts (if anomaly)
-    Kafka->>WS: Alert consumer triggers broadcast
-    WS->>UI: Real-time push
-```
-
-Full diagram source: [`assets/diagrams/data_flow.mmd`](assets/diagrams/data_flow.mmd)
-</details>
-
-<details>
-<summary><strong>Database Schema (ERD)</strong></summary>
-
-See [`assets/diagrams/database_schema.mmd`](assets/diagrams/database_schema.mmd) for the full entity-relationship diagram covering organizations, users, feedback, sentiment/emotion results, topics, aspect sentiment, and trend alerts.
-</details>
-
-<br/>
-
-## Tech Stack
-
-<table>
-<tr><td width="50%" valign="top">
-
-**Backend**
-- Python 3.11, FastAPI, async/await throughout
-- WebSockets for real-time push
-- Apache Kafka (aiokafka) — event-driven core
-- Redis — cache, pub/sub, rate limiting
-- Celery + Flower — async task processing
-- PostgreSQL (asyncpg/SQLAlchemy 2.0) + MongoDB (motor)
-
-**AI / ML**
-- PyTorch 2.3, HuggingFace Transformers
-- Sentence-Transformers, BGE / E5 embeddings
-- BERTopic, UMAP, HDBSCAN
-- LangChain + LlamaIndex (RAG)
-- OpenAI / Anthropic / Google / Groq / Ollama (LLM abstraction)
-- SHAP, Captum (explainability)
-
-</td><td width="50%" valign="top">
-
-**NLP Models**
-- RoBERTa (sentiment), DeBERTa-v3 (ABSA)
-- GoEmotions RoBERTa (emotion)
-- FinBERT, BART (summarization), BART-MNLI (zero-shot)
-- spaCy (NER, keyword extraction)
-
-**Frontend**
-- React 18, TypeScript, Vite
-- Tailwind CSS, Framer Motion
-- Recharts, D3, Nivo
-- Zustand, TanStack Query
-- Radix UI primitives
-
-**MLOps / Infra**
-- MLflow, DVC, Optuna
-- Docker, Docker Compose, GitHub Actions
-- Prometheus, Grafana
-- Apache Airflow (pipeline orchestration)
-
-</td></tr>
-</table>
-
-<br/>
-
-## Quick Start
-
-### Prerequisites
-- Docker & Docker Compose
-- Python 3.11+
-- Node.js 20+
-- (Optional) NVIDIA GPU + CUDA 12.1 for accelerated inference
-- (Optional) API keys: OpenAI/Anthropic for the AI Copilot, Twitter/Reddit/YouTube for live streams
-
-### One-Command Setup
-
-```bash
-git clone https://github.com/sentientstream/sentientstream.git
-cd sentientstream
-chmod +x scripts/setup_local_dev.sh
-./scripts/setup_local_dev.sh
-```
-
-### Manual Setup
-
-```bash
-# 1. Environment
-cp .env.example .env
-# Edit .env with your API keys (or skip — Ollama works with zero keys)
-
-# 2. Start infrastructure
-docker compose up -d postgres redis mongodb zookeeper kafka chromadb qdrant
-
-# 3. Backend
-python -m venv venv && source venv/bin/activate
-pip install -r backend/requirements.txt
-python -m spacy download en_core_web_lg
-uvicorn backend.main:app --reload --port 8888
-
-# 4. Frontend (new terminal)
-cd frontend
-npm install
-npm run dev
-
-# 5. Seed demo data (optional — generates synthetic feedback for a populated dashboard)
-python scripts/download_datasets.py --dataset synthetic
-python scripts/seed_demo_data.py --count 300
-```
-
-Visit **http://localhost:3000** for the dashboard and **http://localhost:8888/docs** for interactive API docs.
-
-### Full Stack via Docker Compose
-
-```bash
-docker compose up -d
-```
-
-This brings up the entire platform: backend, frontend, Kafka + Zookeeper + Kafka UI, PostgreSQL, MongoDB, Redis, ChromaDB, Qdrant, MLflow + MinIO, Prometheus + Grafana, Celery workers + Flower, and Airflow.
-
-| Service | URL |
-|---|---|
-| Dashboard | http://localhost:3000 |
-| API Docs (Swagger) | http://localhost:8888/docs |
-| Kafka UI | http://localhost:8080 |
-| MLflow | http://localhost:5000 |
-| Grafana | http://localhost:3001 (admin/sentient123) |
-| Flower (Celery) | http://localhost:5555 |
-| Airflow | http://localhost:8082 |
-
-<br/>
-
-## Project Structure
+# Streaming sentiment analysis and trend detection for customer feedback
+
+When complaints start piling up about a product, an airline or an app, someone
+usually notices late, by scrolling a dashboard and thinking "that looks worse than
+yesterday". This project is about catching that moment automatically and saying
+what the complaints are about, using a stream of short, noisy customer messages.
+
+It has three parts, and each one is tested on real data:
+
+1. a sentiment model that lives inside the stream and learns from whatever labels
+   trickle in (`sentstream/models.py`, `sentstream/prequential.py`)
+2. change detectors that watch the share of negative feedback and raise an alarm
+   when it rises (`sentstream/detectors.py`)
+3. per-issue detectors ("cancelled flights are up") plus a short list of words that
+   explain each alarm (`sentstream/issues.py`, `sentstream/bursts.py`)
+
+`sentstream/monitor.py` puts the three together, and `app/` is a small FastAPI
+service with a live page that you can replay the dataset into.
+
+The finding I didn't expect, and the one I think matters most: once false-alarm
+rates are matched, how quickly an imperfect sentiment model catches a change
+depends almost only on its Youden's J (TPR − FPR) for the negative class, not on
+its accuracy or F1. Delay curves for four very different models collapse onto the
+gold-label curve when plotted against J·δ (figure below). So a model picked for
+monitoring should be tuned for J. Moving the decision threshold of the same SGD
+model from argmax to the J-optimal point cut detection delay by about 21% without
+retraining anything.
+
+![delay vs effective shift](results/figures/label_noise_collapse.png)
+
+## Data
+
+[Twitter US Airline Sentiment](https://www.kaggle.com/datasets/crowdflower/twitter-airline-sentiment)
+(Crowdflower, Feb 17 to 24 2015): 14,640 tweets to six US airlines, each labelled
+negative / neutral / positive, and negative ones also tagged with a reason
+("Late Flight", "Cancelled Flight", "Lost Luggage", ...). I chose it because it has
+real timestamps, real customer complaints and issue labels, which is rare. After
+dropping 213 exact duplicates, 14,427 tweets are left, 63% of them negative.
+
+Two quirks are worth knowing before reading any of the results:
+
+- American Airlines tweets only start on Feb 22. Before that there are four of
+  them. Any volume chart shows a giant "American spike" that is really just the
+  collection starting.
+- 2,207 of the 2,211 tweets labelled `Delta` are actually addressed to `@JetBlue`
+  (the "our fleet's on fleek" tweet is in there). I kept the label as it is, but read
+  "Delta" as "JetBlue" below.
+
+The CSV isn't in the repo (it's CC BY-NC-SA 4.0). `python scripts/get_data.py`
+downloads it and checks the sha256.
+
+## Setup
+
+Python 3.10+. Works the same on Windows (PowerShell) and Linux/macOS.
 
 ```
-sentientstream/
-├── backend/                  # FastAPI application
-│   ├── api/routes/           # auth, feedback, sentiment, emotions, topics,
-│   │                         # trends, alerts, insights, sources, export, admin, ws
-│   ├── api/middleware/       # JWT auth, rate limiting
-│   ├── core/                 # config, logging, lifecycle events
-│   ├── services/kafka/       # Kafka manager (producer/consumer/DLQ)
-│   ├── services/redis/       # cache + pub/sub client
-│   ├── services/ml/          # model registry, trend detection engine
-│   ├── services/rag/         # AI copilot (LangChain/LlamaIndex)
-│   ├── db/postgres/          # SQLAlchemy async session
-│   ├── db/mongodb/           # Motor async session
-│   └── workers/              # Celery app + scheduled tasks
-├── ml/
-│   ├── models/sentiment/     # RoBERTa ensemble + ABSA + uncertainty quantification
-│   ├── models/emotion/       # GoEmotions detector + circumplex mapping
-│   ├── models/topic/         # BERTopic engine (UMAP + HDBSCAN)
-│   ├── training/              # fine-tuning scripts
-│   ├── evaluation/            # model evaluation harness
-│   ├── explainability/        # SHAP / Captum utilities
-│   └── registry/              # serialized model artifacts (MLflow-tracked)
-├── kafka/
-│   ├── producers/             # Twitter, Reddit, YouTube stream producers
-│   ├── consumers/             # ML processor + alert consumers
-│   └── configs/
-├── airflow/dags/              # daily ML pipeline + ingestion health DAGs
-├── frontend/                  # React + TypeScript dashboard
-│   └── src/
-│       ├── components/        # dashboard, charts, layout, ui
-│       ├── pages/              # Overview, Trends, Topics, Feedback, Insights, Alerts
-│       ├── hooks/               # useWebSocket, useRealTimeMetrics, useSentimentTimeline
-│       ├── store/                # Zustand stores (auth, dashboard)
-│       └── lib/                   # typed API client
-├── monitoring/
-│   ├── prometheus/             # scrape config + alert rules
-│   └── grafana/                  # dashboards + datasource provisioning
-├── vector_db/                  # ChromaDB / Qdrant configuration
-├── datasets/                    # README, sample data, raw/processed dirs
-├── docs/                         # API docs, architecture notes, guides
-├── tests/
-│   ├── unit/                      # model + service unit tests
-│   ├── integration/                 # FastAPI endpoint integration tests
-│   ├── load/                          # Locust load tests
-│   └── api/
-├── scripts/                        # setup, dataset download, demo seeding
-├── deployment/
-│   ├── docker/                       # Dockerfiles (backend, frontend)
-│   ├── kubernetes/                     # K8s manifests
-│   ├── terraform/                       # IaC for cloud deployment
-│   ├── aws/ gcp/ azure/                  # cloud-specific deploy guides
-├── assets/
-│   ├── images/                            # banner.svg, logo.svg
-│   └── diagrams/                            # architecture.mmd, data_flow.mmd, database_schema.mmd
-├── .github/workflows/                        # CI/CD pipelines
-├── docker-compose.yml
-├── LICENSE
-└── README.md
+python -m venv .venv
+.venv\Scripts\activate            # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+python scripts/get_data.py
+python -m pytest
 ```
 
-<br/>
+Reproduce everything (about 25 minutes on a 2-core laptop, most of it experiment 2):
 
-## Datasets
+```
+python experiments/01_prequential.py
+python experiments/02_change_detection.py
+python experiments/03_issue_detection.py
+python experiments/04_case_study.py
+```
 
-SentientStream ships with a synthetic demo dataset (`datasets/sample/synthetic_feedback_demo.csv`, 1,050 rows) generated by `scripts/download_datasets.py` so the dashboard is populated immediately with zero external dependencies.
+Each script writes CSVs to `results/tables/`, a JSON summary to `results/` and
+figures to `results/figures/`. The committed results are from exactly these runs.
 
-For real-world training and evaluation, it documents and integrates with:
+Live demo:
 
-| Dataset | Size | Use Case |
+```
+python scripts/train_models.py               # trains on Feb 17-18 only
+uvicorn app.server:app --port 8000
+python scripts/replay.py --rate 100          # in a second terminal
+```
+
+Then open http://localhost:8000. The replay sends Feb 19 onwards in time order,
+with a human label attached to a random 10% of tweets.
+
+## RQ1: a sentiment model inside the stream
+
+Evaluation is prequential (test-then-train): tweets arrive in time order in batches
+of 50, each batch is scored first and only then are its labels revealed. Nothing is
+ever scored after being trained on, and the model has to cope with the topic mix
+shifting over the week. Hyperparameters were chosen on the first 4,000 tweets only.
+
+| model | macro-F1 | accuracy | notes |
+|---|---|---|---|
+| online SGD (logistic, hashed word 1-2 grams + char 2-4 grams) | **0.685** | **0.767** | 0.6 ms per tweet, predict + learn |
+| online passive-aggressive | 0.685 | 0.762 | |
+| batch retrain (TF-IDF + LR, refit every 1,000 labels) | 0.666 | 0.760 | the usual "nightly retrain" |
+| online multinomial NB | 0.644 | 0.720 | |
+| VADER lexicon | 0.512 | 0.549 | needs no labels |
+| frozen after the first 1,000 tweets | 0.615 | 0.724 | online SGD gets 0.692 on the same tweets |
+
+![rolling F1](results/figures/prequential_rolling_f1.png)
+
+Every model dips around tweet 8,500 to 9,500. That's Feb 22, when American's
+tweets start arriving and the weekend storm cancellations peak, so the stream
+really does drift. The frozen model doesn't recover from it.
+
+Labels are the expensive part, so I also ran it with only a fraction of tweets ever
+getting a label (3 seeds each):
+
+| labelled | online SGD | batch retrain |
 |---|---|---|
-| [Amazon Reviews 2023](https://amazon-reviews-2023.github.io/) | 571M reviews | Product review sentiment, ABSA training |
-| [Yelp Open Dataset](https://www.yelp.com/dataset) | ~7M reviews | Star-rating calibration, local business trends |
-| [Sentiment140](https://www.kaggle.com/datasets/kazanova/sentiment140) | 1.6M tweets | Social sentiment fine-tuning |
-| [Reddit Comments](https://academictorrents.com/) | Millions | Topic modeling, discussion trends |
-| [Customer Support on Twitter](https://www.kaggle.com/datasets/thoughtvector/customer-support-on-twitter) | ~3M tweets | Support sentiment, response analysis |
-| [GoEmotions](https://github.com/google-research/google-research/tree/master/goemotions) | 58K comments | Emotion detection (used directly) |
+| 100% | 0.685 | 0.666 |
+| 20% | 0.612 ± 0.006 | 0.592 ± 0.006 |
+| 5% | 0.528 ± 0.011 | 0.468 ± 0.017 |
+| 1% | 0.436 ± 0.014 | 0.333 ± 0.024 |
 
-Full schema documentation: [`datasets/README.md`](datasets/README.md)
+Below roughly 5% labels VADER (0.512, zero labels) is as good as anything trained.
+Late labels hurt too: with all labels arriving 1,000 tweets late, online SGD drops
+from 0.685 to 0.654, and with 3,000 late, to 0.599.
 
-```bash
-python scripts/download_datasets.py --dataset all       # download everything
-python scripts/download_datasets.py --dataset goemotions # one dataset
-python scripts/download_datasets.py --dataset synthetic  # generate demo data
+## RQ2: which change detector, and how much does model error cost?
+
+Here I wanted a fair comparison, which most blog-post comparisons of drift
+detectors are not, because each detector is run with its default threshold and a
+detector that fires constantly looks fast.
+
+Setup (`experiments/02_change_detection.py`):
+
+- Streams are built from real tweets in the later half of the timeline. At each step
+  the stream draws "negative" with probability p_t and then a random real tweet of
+  that class. p_t is 0.40, then rises by δ at the change point, either at once
+  ("abrupt") or linearly over 1,000 tweets ("gradual").
+- The detector sees either the gold label or a model's prediction on that tweet, so
+  classifier errors are real errors on real text, not simulated noise.
+- Every detector's threshold is calibrated on 300 null streams so that the average
+  run length to a false alarm (ARL0) is 5,000 tweets. Every detector gets the same
+  1,500-tweet warm-up. The same random draws are used for every detector.
+- 300 streams per setting. Delay is counted in tweets after the change; a miss
+  counts as 3,000.
+
+Detectors: Bernoulli CUSUM, EWMA chart, Page-Hinkley, a rolling two-window z-test
+(what a dashboard does), an ADWIN-style window scan, and Bayesian online
+change-point detection (BOCPD, Beta-Bernoulli). Each got a small settings sweep on a
+single synthetic δ = 0.08 setting before the real runs.
+
+Median delay with gold labels, abrupt change:
+
+| δ | CUSUM | EWMA | Page-Hinkley | rolling z | window scan | BOCPD |
+|---|---|---|---|---|---|---|
+| 0.02 | 1158 | 1339 | **1121** | 2972 | 2679 | miss |
+| 0.04 | **546** | 678 | 622 | 1052 | 899 | miss |
+| 0.06 | **290** | 330 | 337 | 346 | 404 | miss |
+| 0.08 | **183** | 208 | 259 | 217 | 279 | 1147 |
+| 0.10 | **152** | 158 | 226 | 173 | 189 | 198 |
+| 0.20 | 56 | **52** | 96 | 94 | 59 | 58 |
+
+![detector delay](results/figures/detector_delay.png)
+
+- CUSUM is the fastest, or within a few percent of the fastest, at every δ and for
+  both change shapes, which is what theory says for a known p0. EWMA is close
+  behind.
+- The rolling-window z-test needs about twice as many tweets as CUSUM to see a
+  2-4 point rise, and misses half of the 2-point rises entirely.
+- BOCPD was the disappointment. It is two-sided and spreads its belief over every
+  possible run length, so a small one-directional drift never concentrates enough
+  posterior mass to beat the calibrated threshold. It works fine for big jumps.
+- Page-Hinkley's raw delays look fine, but its false alarms come early (14-18% of
+  streams alarm before the change, against 7-12% for the rest at the same ARL0),
+  because its running mean starts at zero.
+
+### Classifier quality
+
+Running CUSUM on predicted labels instead of gold ones:
+
+| label source | TPR | FPR | J | median delay at δ = 0.08 |
+|---|---|---|---|---|
+| gold | 1.00 | 0.00 | 1.00 | 183 |
+| online SGD, J-optimal threshold | 0.77 | 0.19 | **0.58** | **395** |
+| online NB | 0.81 | 0.29 | 0.52 | 595 |
+| online SGD, argmax | 0.94 | 0.46 | 0.48 | 556 |
+| VADER | 0.52 | 0.11 | 0.41 | 604 |
+
+Why J: if the model flags a negative tweet with probability TPR and a non-negative
+one with probability FPR, the rate the detector sees is p·TPR + (1−p)·FPR, so a rise
+of δ in true negativity shows up as a rise of J·δ. CUSUM delay scales roughly as
+p(1−p)/(J·δ)², so the curves should line up on a J·δ axis, and they do (top figure).
+SGD with argmax has the best F1 of the four models but the worst J apart from
+VADER, because it calls almost half of the non-negative tweets negative. Choosing the
+threshold that maximises J (0.85 on P(negative), picked on a split inside the
+training half) cuts delay by 21% on average across δ.
+
+## RQ3: what went wrong, not just that something did
+
+Same idea, on the stream of negative tweets. Before the change the issue mix is the
+natural one; after it, one issue's share is multiplied by 1.5, 2 or 3. There is one
+CUSUM per issue (designed for a doubling), each calibrated so the bank of nine gives
+about one false alarm per 5,000 complaints. Issue labels come from the annotators,
+a classifier (SGD with sqrt-inverse-frequency class weights, macro-F1 0.41) or
+keyword rules I wrote after reading about 200 tweets from the first half only
+(macro-F1 0.45).
+
+| source | share ×1.5: detected | ×2: detected | ×2: median delay | ×2: wrong issue alarms first |
+|---|---|---|---|---|
+| gold | 89% | 99% | 250 | 4% |
+| classifier | 39% | 69% | 1105 | 13% |
+| keywords | 37% | 69% | 1078 | 17% |
+
+![issue delay](results/figures/issue_delay.png)
+
+With perfect labels the method works well even for small issues. With real labels
+it's only reliable for the four big, lexically obvious issues (customer service,
+late, cancelled, lost luggage). Rare ones like "longlines" and "Damaged Luggage" are
+missed by both sources. The classifier and the rules tie on average but win on
+different issues, and per-issue J again predicts which one is faster: the rules win
+on Lost Luggage (J 0.66 vs 0.39), the classifier on Customer Service (0.48 vs 0.28).
+Picking the source per issue by J is the obvious next step.
+
+## Case study: the real week
+
+`experiments/04_case_study.py` replays Feb 19 to 24 through the monitor, one
+tweet at a time, grouped by airline. The models are trained on Feb 17-18 only, then
+keep learning from a random 10% of labels. There is no ground truth for "real
+incidents", so this is only a sanity check. Predicted and true 3-hour negative share
+correlate at 0.84.
+
+It raised 10 alerts. Some of them:
+
+| time | airline | alert | words attached |
+|---|---|---|---|
+| Feb 21 07:18 | Southwest | negative share 0.52 → 0.57 | hold, cancelled, flightled, swa |
+| Feb 21 07:51 | Southwest | Cancelled Flight 4% → 11% | hold, cancelled, flightled, atl |
+| Feb 21 20:21 | US Airways | negative share 0.77 → 0.78 | philly, philadelphia, hold, dobetter |
+| Feb 22 06:42 | US Airways | Cancelled Flight 3% → 7% | hold, hours, reschedule, tuesday |
+| Feb 22 08:34 | Delta (JetBlue) | negative share 0.60 → 0.68 | jfk, boston, sxm, closed |
+
+The Southwest one lines up with the cancellations in the data (57 "Cancelled
+Flight" tweets on Feb 21, against 2 to 38 on the other days), and "Cancelled
+Flightled" is the phrase people actually used that week. The full list is in
+`results/tables/case_study_alerts.csv`. Not all alerts are good: one Southwest alert
+is labelled "Lost Luggage" while its words are about cancellations (an issue
+classifier error), and United's cancellation alert is explained by a burst of
+retweets of one news link.
+
+![case study](results/figures/case_study_timeline.png)
+
+American gets no alerts at all, even though its tweets are mostly about
+cancellations. Its baseline is learned from its first 300 tweets, which were already
+in the middle of the disruption, so the bad state became "normal". A detector with a
+learned baseline can't flag something that was already happening when it started
+watching. Either give it history, or compare groups against each other.
+
+## How the monitor works
+
+For each message: predict sentiment; update a CUSUM on "is negative" for its group;
+if negative, predict the issue and update that group's nine issue CUSUMs; on an
+alarm, rank the words in the group's last 150 complaints against everything before
+them using weighted log-odds with an informative Dirichlet prior (Monroe et al.
+2008), which keeps "flight" and "help" off the list.
+
+Each detector first spends `baseline_n` messages learning its normal rate, then
+gets a threshold by simulation for that rate and the requested ARL0
+(`calibrate_long`, which keeps only the running-maximum records so long ARL0s don't
+need gigabytes). The baseline is the upper one-standard-error bound, not the point
+estimate. In early replays, most false alarms came from baselines that happened to
+come out a couple of points low. After an alarm the detector re-learns its
+baseline.
+
+## Repository layout
+
+```
+sentstream/      library: text cleanup, models, prequential eval, detectors,
+                 issue rules, burst terms, monitor
+experiments/     01-04, one script per research question
+results/         tables (csv), summaries (json), figures (png) from the runs above
+app/             FastAPI service and a one-file live page
+scripts/         get_data, train_models, replay
+tests/           pytest, ~15 s
 ```
 
-<br/>
+## Limitations
 
-## API Reference
+- One dataset, one week, one domain. The streams in RQ2 and RQ3 are semi-synthetic:
+  the text is real but the change points are injected, and items are drawn
+  independently. Real complaints come in correlated bursts (retweets, one angry
+  customer tweeting ten times), which will make every detector look worse than here.
+- No transformer models. I wanted everything to run in a stream on a laptop CPU.
+  A fine-tuned RoBERTa would very likely raise F1, and based on RQ2 the number to
+  check is its J, not its F1.
+- Only rises in negativity are detected. Sudden improvements are ignored on
+  purpose.
+- The keyword rules are mine and the case-study reading is mine, so both carry my
+  biases.
 
-Interactive Swagger docs at `/docs` and ReDoc at `/redoc` once the backend is running. Core endpoint groups:
+## Next
 
-| Group | Base Path | Highlights |
-|---|---|---|
-| Auth | `/api/v1/auth` | JWT login/register/refresh |
-| Feedback | `/api/v1/feedback` | `/ingest`, `/batch`, `/upload/csv`, `/sources/configure` |
-| Sentiment | `/api/v1/sentiment` | `/analyze`, `/batch`, `/timeline`, `/heatmap`, `/compare` |
-| Emotions | `/api/v1/emotions` | `/detect`, `/batch`, `/timeline`, `/distribution` |
-| Topics | `/api/v1/topics` | `/fit`, `/all`, `/emerging`, `/{topic_id}` |
-| Trends | `/api/v1/trends` | `/detect`, `/forecast`, `/keywords`, `/metrics` |
-| Alerts | `/api/v1/alerts` | list, acknowledge, history |
-| AI Insights | `/api/v1/insights` | `/copilot/chat` (SSE streaming), `/weekly-report`, `/summary` |
-| WebSocket | `/ws/stream`, `/ws/copilot/{session_id}` | Real-time dashboard + streaming chat |
+- Pick the label source per issue by held-out J (classifier for some issues, rules
+  for others).
+- Detect relative to other groups (airline vs all airlines), which would have caught
+  American.
+- Handle correlated bursts: dedupe near-duplicates and down-weight repeat authors
+  before the detector.
+- Active learning: send the tweets the model is least sure about to the labelling
+  budget instead of a random 10%.
 
-Example: analyze sentiment with full explainability
+## References
 
-```bash
-curl -X POST http://localhost:8888/api/v1/sentiment/analyze \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "The new dashboard is great but the mobile app keeps crashing.",
-    "include_aspects": true,
-    "include_shap": true,
-    "include_uncertainty": true
-  }'
-```
-
-Example: ask the AI Copilot a business question
-
-```bash
-curl -N -X POST http://localhost:8888/api/v1/insights/copilot/chat \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What product issues are trending this week?", "session_id": "demo-1", "stream": true}'
-```
-
-<br/>
-
-## Dashboard Walkthrough
-
-| Page | Description |
-|---|---|
-| **Overview** | Live KPIs (sentiment score, positive rate, volume, critical alerts), sentiment timeline, emotion radar, trending keywords, real-time feedback stream |
-| **Trends** | Sentiment score timeline, keyword velocity table, statistical anomaly cards (volume spikes, sentiment drops, emerging topics) |
-| **Topics** | BERTopic cluster scatter plot (volume × growth rate), emerging topics panel, full topic table with keyword chips |
-| **Feedback Explorer** | Searchable/filterable feedback list with per-item detail panel (sentiment, confidence, emotion, aspects, topics) |
-| **AI Insights** | Streaming chat interface to the RAG copilot, with suggested questions and markdown-rendered, sourced answers |
-| **Alerts** | Severity-tiered alert feed (critical/warning/info) with acknowledgement workflow |
-
-All pages are wired to real API endpoints with graceful fallback to realistic demo data when the backend/ML pipeline isn't fully populated yet — so the dashboard looks complete from the first `npm run dev`.
-
-<br/>
-
-## Explainable AI
-
-Every sentiment prediction can return:
-- **SHAP token attributions** — which words pushed the prediction toward positive/negative
-- **Calibrated confidence** via temperature scaling (not raw softmax overconfidence)
-- **Epistemic uncertainty** (model uncertainty, via Monte Carlo Dropout) and **aleatoric uncertainty** (data ambiguity, via predictive entropy)
-- **Aspect-level breakdowns** — DeBERTa-v3 ABSA scores sentiment per detected aspect (price, support, performance, etc.)
-
-This matters in production: a confident wrong answer is more dangerous than an honest "I'm not sure," and SentientStream's uncertainty quantification is designed to surface exactly that distinction to a business user.
-
-<br/>
-
-## MLOps & Monitoring
-
-- **MLflow** — experiment tracking, model registry, versioned promotion gated by F1 threshold (see `airflow/dags/sentiment_pipeline_dag.py`)
-- **DVC** — dataset and model artifact versioning, S3/GCS-backed
-- **Airflow** — daily retraining DAG (data validation → corpus extraction → BERTopic retrain → evaluation → promotion → executive report) and a 15-minute ingestion health-check DAG
-- **Celery + Beat** — async batch sentiment jobs, scheduled trend detection (every 5 min), weekly report generation, nightly data cleanup
-- **Prometheus + Grafana** — request rate/latency/error histograms, custom `sentientstream_feedback_processed_total` counters, pre-built alert rules for error rate, latency, and Kafka consumer lag
-
-<br/>
-
-## Deployment
-
-| Target | Guide |
-|---|---|
-| Local (Docker Compose) | [Quick Start](#-quick-start) |
-| AWS (ECS/EKS + RDS + MSK) | [`deployment/aws/`](deployment/aws/) |
-| GCP (GKE + Cloud SQL + Pub/Sub) | [`deployment/gcp/`](deployment/gcp/) |
-| Azure (AKS + Azure DB) | [`deployment/azure/`](deployment/azure/) |
-| Kubernetes (any cloud) | [`deployment/kubernetes/`](deployment/kubernetes/) |
-| Railway | [`deployment/railway.md`](deployment/railway.md) |
-| Render | [`deployment/render.md`](deployment/render.md) |
-| Terraform (multi-cloud IaC) | [`deployment/terraform/`](deployment/terraform/) |
-
-<br/>
-
-## Security
-
-- JWT authentication (HS256, configurable expiry, refresh tokens)
-- OAuth2 password flow, extensible to Google/GitHub OAuth
-- Role-based access control hooks in the user model
-- Redis-backed sliding-window rate limiting (per-IP, fail-open on Redis outage)
-- CORS configuration, gzip compression, structured request logging
-- Sentry integration for production error tracking
-- Bandit + Safety scans in CI (`.github/workflows/ci.yml`)
-
-<br/>
-
-## Testing
-
-```bash
-pytest tests/unit/ -v --cov=backend --cov=ml --cov-report=term-missing   # unit
-pytest tests/integration/ -v                                              # integration
-locust -f tests/load/locustfile.py --host=http://localhost:8888           # load testing
-npm run test --prefix frontend                                            # frontend unit tests
-```
-
-CI runs all four suites (backend, frontend, ML, security scan) on every PR via [`.github/workflows/ci.yml`](.github/workflows/ci.yml), targeting **95%+ coverage** on core backend/ML modules (configured in [`.coveragerc`](.coveragerc)).
-
-<br/>
-
-## Daily Usage Guide
-
-SentientStream is designed to be genuinely useful as a personal tool, not just a portfolio piece:
-
-- **Track your own GitHub project's feedback** — configure a data source pointing at GitHub issue/discussion exports, or pipe in Reddit/HN mentions of your repo name
-- **Monitor your YouTube channel** — set `YOUTUBE_API_KEY` and your video IDs in `.env`; the YouTube comments producer polls every 5 minutes by default
-- **Watch Reddit discussions** — configure subreddits + keywords in `kafka/producers/reddit_producer.py` instantiation (e.g. track r/MachineLearning for your research topic)
-- **Monitor AI/startup trends** — point the Reddit/Twitter producers at keywords like "RAG", "agents", "YC W26" and let the trend engine surface what's spiking
-- **Track your personal brand** — feed in Twitter mentions of your handle and let emotion detection flag when sentiment turns negative
-
-See [`docs/guides/daily-usage.md`](docs/guides/daily-usage.md) for full setup instructions per source.
-
-<br/>
-
-## Roadmap
-
-- [x] Multi-source Kafka ingestion (Twitter, Reddit, YouTube, CSV, API)
-- [x] Ensemble sentiment with uncertainty quantification
-- [x] GoEmotions-based emotion detection with circumplex mapping
-- [x] BERTopic online topic modeling
-- [x] Multi-algorithm trend/anomaly detection
-- [x] RAG-powered AI copilot with streaming responses
-- [x] Full executive dashboard (6 pages)
-- [x] MLOps stack (MLflow, DVC, Airflow, Prometheus/Grafana)
-- [ ] Multi-lingual sentiment support (XLM-RoBERTa)
-- [ ] Fine-tuned domain-specific sentiment models per industry vertical
-- [ ] Slack/Teams native app for alert delivery
-- [ ] Competitor mention auto-clustering and share-of-voice tracking
-- [ ] Mobile app (React Native) for on-the-go monitoring
-- [ ] Federated learning option for privacy-sensitive enterprise deployments
-
-<br/>
-
-## Future Research Extensions
-
-SentientStream is built as a platform for ongoing applied NLP research, not a finished product. Promising directions:
-
-- **Causal trend attribution** — moving beyond correlation (a keyword spiked) toward causal inference (which product event *caused* the sentiment shift), using techniques like CausalImpact or synthetic control methods on the sentiment time series.
-- **Active learning loop** — surfacing low-confidence/high-uncertainty predictions (already computed via MC Dropout) to human reviewers, feeding corrections back into periodic LoRA fine-tuning of the sentiment ensemble.
-- **Cross-lingual topic alignment** — extending BERTopic with multilingual embeddings (LaBSE) so topic clusters merge semantically equivalent discussions across languages.
-- **Graph-based virality prediction** — modeling feedback propagation (retweets, quote-replies, cross-posting) as a graph and applying GNNs to predict which emerging topics will go viral before volume spikes are even detectable statistically.
-- **Counterfactual explanation generation** — using the LLM copilot to generate "what would need to change for this review to be positive" explanations, directly actionable for product teams.
-- **On-device/edge inference** — quantized (int4) model variants for privacy-preserving, fully local deployments using Ollama + small distilled sentiment models.
-
-<br/>
-
-## Contributing
-
-Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md) for development setup, coding standards, commit conventions, and the PR process. Please also review our [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
-
-Good first issues are tagged [`good-first-issue`](https://github.com/sentientstream/sentientstream/labels/good-first-issue) in the issue tracker.
-
-<br/>
+- E. S. Page (1954). Continuous inspection schemes. Biometrika 41.
+- S. W. Roberts (1959). Control chart tests based on geometric moving averages. Technometrics 1.
+- R. P. Adams, D. J. C. MacKay (2007). Bayesian online changepoint detection. arXiv:0710.3742.
+- A. Bifet, R. Gavaldà (2007). Learning from time-changing data with adaptive windowing. SDM.
+- J. Gama, R. Sebastião, P. P. Rodrigues (2013). On evaluating stream learning algorithms. Machine Learning 90.
+- B. L. Monroe, M. P. Colaresi, K. M. Quinn (2008). Fightin' words. Political Analysis 16(4).
+- C. J. Hutto, E. Gilbert (2014). VADER. ICWSM.
 
 ## License
 
-Released under the [MIT License](LICENSE). An [Apache 2.0 alternative](docs/legal/LICENSE-APACHE-2.0.md) is documented for organizations that require an explicit patent grant.
-
-<br/>
-
-<div align="center">
-
-**Built with research rigor, engineered for production.**
-
-If SentientStream is useful to you, consider starring the repo — it helps others discover it.
-
-</div>
+MIT for the code. The dataset keeps its own CC BY-NC-SA 4.0 license.
