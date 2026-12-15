@@ -1,0 +1,6 @@
+{
+  "budget": 0.1,
+  "n_live": 11690,
+  "n_alerts": 10,
+  "pred_vs_gold_hourly_corr": 0.8443958437061865
+}

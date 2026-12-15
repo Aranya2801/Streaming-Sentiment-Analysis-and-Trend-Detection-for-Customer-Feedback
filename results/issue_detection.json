@@ -1,0 +1,48 @@
+{
+  "label_quality": {
+    "classifier": {
+      "acc": 0.59665991902834,
+      "macro_f1": 0.41202846152530265
+    },
+    "keywords": {
+      "acc": 0.5584514170040485,
+      "macro_f1": 0.44777546066429846
+    }
+  },
+  "per_issue_J": {
+    "classifier": {
+      "Customer Service Issue": 0.477539833039081,
+      "Late Flight": 0.5484962406015038,
+      "Cancelled Flight": 0.6714288096866192,
+      "Lost Luggage": 0.393490990990991,
+      "Bad Flight": 0.1697950487012987,
+      "Flight Booking Problems": 0.16345543640425853,
+      "Flight Attendant Complaints": 0.23602590034561372,
+      "longlines": 0.1493207989169291,
+      "Damaged Luggage": 0.08517250698135304
+    },
+    "keywords": {
+      "Customer Service Issue": 0.27853157217899255,
+      "Late Flight": 0.4926065162907268,
+      "Cancelled Flight": 0.7157437582347937,
+      "Lost Luggage": 0.6644932432432432,
+      "Bad Flight": 0.21949404761904762,
+      "Flight Booking Problems": 0.3809136977292948,
+      "Flight Attendant Complaints": 0.144903958289307,
+      "longlines": 0.11855063204490486,
+      "Damaged Luggage": 0.20486142389574513
+    }
+  },
+  "base_share": {
+    "Customer Service Issue": 0.3775,
+    "Late Flight": 0.1923,
+    "Cancelled Flight": 0.1075,
+    "Lost Luggage": 0.1012,
+    "Bad Flight": 0.0648,
+    "Flight Booking Problems": 0.0655,
+    "Flight Attendant Complaints": 0.061,
+    "longlines": 0.0215,
+    "Damaged Luggage": 0.0086
+  },
+  "system_arl0": 5000
+}
